@@ -2,6 +2,15 @@
 // Lägg NYASTE först. roller: forare, handskottare, ue, ekonom, admin.
 // Regel (CLAUDE.md): ändras något som påverkar hur användaren gör → uppdatera guide.html och lägg en rad här.
 window.LPV_NYHETER = [
+  { id: '2026-11-19-snopriser', datum: '2026-11-19', roller: ['admin', 'ekonom'],
+    titel: '❄️ Snöpriser – in och ut',
+    text: 'Längst ner i 💰 Ekonomi: standardpriset per område, vad vi betalar UE och vad kunden betalar. UE-kortet har 💰 Pris in (och jouren), kundkortet 💰 Snöpris ut – tomt betyder att standardpriset gäller.' },
+  { id: '2026-11-19-makulera', datum: '2026-11-19', roller: ['ekonom', 'admin'],
+    titel: '⛔ Makulera fakturaunderlag',
+    text: 'Längst ner i 💰 Ekonomi finns 📄 Skapade underlag. ⛔ Makulera stämplar PDF:en MAKULERAD med samma nummer och flyttar den till mappen Makulerade. 🔁 Makulera och gör nytt lägger tillbaka raderna i kortet så att du kan rätta.' },
+  { id: '2026-11-19-avsluta-snofall', datum: '2026-11-19', roller: ['admin', 'forare', 'handskottare', 'ue'], modul: 'sno',
+    titel: '⏹ Snöfallet kan avslutas',
+    text: 'När alla fastigheter är ✅ avslutas snöfallet av sig självt, och Snöjour visar ⏹ Snöfallet avslutat. Admin kan också trycka ⏹ Avsluta snöfall i Snöjour eller på 🎯 Tavlan.' },
   { id: '2026-11-19-forhandsgranska', datum: '2026-11-19', roller: ['ekonom', 'admin'],
     titel: '👁 Förhandsgranska fakturaunderlaget',
     text: 'I 💰 Ekonomi finns 👁 Förhandsgranska bredvid 📄 Fakturaunderlag (PDF). Du ser underlaget precis som det blir – men inget sparas i Drive och inget FU-nummer tas. Går bra även innan förarna skrivit under.' },

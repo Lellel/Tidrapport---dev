@@ -1,5 +1,8 @@
 # Idéer till senare
 
+## Rita zoner: Justera-knappen saknar text (2026-11-22) – tas med nästa omgång
+AI-texten säger "granska och 💾 spara (✋ Justera)", men knappen bredvid 📍/👁 på kundkartan visar bara en ikon (glaskula) – Daniel hittade den inte. Ge den text ("✋ Justera") eller samma utseende som i granskningsläget. Tips under tiden: 🤖 Granska AI-inpassade har stora knappar ✅ Stämmer / ✋ Justera.
+
 ## Kramer finns två gånger – koppla ihop Radarns resurs med snötraktorn (2026-11-18)
 Samma maskin ligger både som resurs *Kramer* i Radarn (fliken Resurser, har AI-kula) och som *Kramer 388* i snöregistret (fliken Traktorer, utan kula). Två rader = två kulor, två namn och risk för dubbelbokning. Enklaste vägen: låt snötraktorn ärva Radarresursens kula (eller tvärtom) när namnen hör ihop, i stället för att slå ihop registren. Tas när snösäsongen är i gång och det märks i vardagen.
 

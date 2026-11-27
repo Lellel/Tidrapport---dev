@@ -179,6 +179,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
     <button class="lpv-btn icon" id="prev" aria-label="Föregående kommundel">‹</button><span class="period" id="period"></span><button class="lpv-btn icon" id="next" aria-label="Nästa kommundel">›</button>
     <input class="search" id="search" list="searchlist" placeholder="🔍 Sök adress/kund" autocomplete="off"><datalist id="searchlist"></datalist>
     <span class="sfchip" id="sfchip"></span>
+    <button class="lpv-btn" id="endSf" hidden>⏹ Avsluta snöfall</button>
     <button class="lpv-btn" id="newSf">❄️ Nytt snöfall</button>
     <span class="warnline" id="warnline"></span>
     <button class="lpv-toggle" id="tglOrder">🚜 Traktorremsan</button>
@@ -295,7 +296,8 @@ function renderTop() {
   const kd = currentKd(), list = kdProps(kd);
   $('period').textContent = kd ? `${kd} (${list.length})` : '–';
   const assigned = list.filter(p => partsOf(p).length), doneN = assigned.filter(p => stateOf(p) === 'done').length;
-  $('sfchip').innerHTML = snowfall ? `❄️ Snöfall ${esc(snowfall.start.slice(5))} · <b>${doneN}/${assigned.length}</b> klara` : '❄️ Inget snöfall';
+  $('sfchip').innerHTML = snowfall ? `❄️ Snöfall ${esc(snowfall.start.slice(5))}${snowfall.end ? ' · ⏹ avslutat ' + esc(String(snowfall.end).slice(11)) : ''} · <b>${doneN}/${assigned.length}</b> klara` : '❄️ Inget snöfall';
+  $('endSf').hidden = !snowfall || !!snowfall.end;
   const noT = list.filter(p => !p.tractorId).length, noH = list.filter(needsHand).length;
   const tr = fleet.filter(t => t.active !== false && list.some(p => hasT(p, t.id)));
   const noDrv = tr.filter(t => !t.driver).length;
@@ -818,6 +820,16 @@ async function newSnowfall() {
     toast('❄️ Nytt snöfall startat – förarna ser alla sina fastigheter som ogjorda.', true);
   } catch (err) { setStatus('Fel', true); toast('❌ ' + esc(err.message)); }
 }
+async function endSnowfall() {
+  if (!confirm('⏹ Avsluta snöfallet?\n\nFörarna ser att det är avslutat. Kulorna ligger kvar.')) return;
+  setStatus('Sparar…');
+  try {
+    const res = await snoApi({ action: 'endSnowfall' });
+    if (res.status !== 'success') throw new Error(res.message || 'Kunde inte avsluta.');
+    snowfall = res.snowfall; setStatus('Sparat'); render();
+    toast('⏹ Snöfallet är avslutat.', true);
+  } catch (err) { setStatus('Fel', true); toast('❌ ' + esc(err.message)); }
+}
 async function refreshStatus(force) {
   if ((document.hidden || drag) && !force) return;
   try {
@@ -869,6 +881,7 @@ document.querySelectorAll('#viewseg button').forEach(b => b.onclick = () => setV
 $('prev').onclick = () => stepKd(-1);
 $('next').onclick = () => stepKd(1);
 $('newSf').onclick = newSnowfall;
+$('endSf').onclick = endSnowfall;
 $('search').addEventListener('change', (e) => { jumpTo(e.target.value); });
 $('search').addEventListener('keydown', (e) => { if (e.key === 'Enter') { jumpTo(e.target.value); e.target.blur(); } });
 const panels = { side: store.get('lpv_plan_side') !== 'dold', order: store.get('lpv_plan_order') !== 'dold' };

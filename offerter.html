@@ -92,6 +92,7 @@
   <script src="inloggning.js"></script>
   <script src="sasong.js"></script>
   <script src="sno.js"></script>
+  <script src="snopriser.js"></script>
   <script src="linjer.js"></script>
   <script>
     // Offerter & ÄTA (admin). Belopp räknas likadant här som i Kod.gs (computeOfferTotals) – backend är facit.
@@ -389,6 +390,7 @@
             ${renderDeals(c)}
             ${(c.properties || []).length ? `<details style="margin-top:8px"><summary><b>🏠 Fastigheter (${c.properties.length})</b></summary>${c.properties.map(p => `<div class="muted">${esc(p.address)}${p.omrade ? ' · ' + esc(p.omrade) : ''}</div>`).join('')}</details>` : ''}
             ${(c.properties || []).length && !c.orgnr ? '<div class="muted" style="color:var(--warn)">⚠️ Org.nr saknas – behövs på fakturan.</div>' : ''}
+            ${(c.properties || []).length ? `<details style="margin-top:8px" ontoggle="if (this.open) lpvSnoPris.load().then(() => { this.querySelector('.sp-slot').innerHTML = lpvSnoPris.cardHtml('kund', '${esc(c.id)}'); }).catch(e => alert('❌ ' + e.message))"><summary><b>💰 Snöpris ut</b></summary><div class="sp-slot"><div class="muted">Hämtar…</div></div></details>` : ''}
             <div class="chips" style="margin-top:8px"><button class="lpv-btn primary" onclick="newOffer('offert'); pickCustomer('${esc(c.id)}')">➕ Ny offert till kunden</button>
               <button class="lpv-btn" onclick="editCustomer('${esc(c.id)}')">✏️ Ändra uppgifter</button></div></div>` : ''}
         </div>`).join('') + (list.length > 200 ? '<div class="muted">Visar 200 – sök för att hitta fler.</div>' : '');

@@ -231,7 +231,7 @@ function doPost(e) {
       return createJsonResponse({ status: "error", message: "Åtkomst nekad: Ogiltig inloggning (" + authFailReason(data) + "). Be om en ny inloggningslänk." });
     }
     const adminOnly = ["getUsers", "getUserKey", "sendWelcomeKit", "mailLogin", "signDocument", "geocode", "recolorHouse", "getOffers", "saveOffer", "sendOffer", "cancelOffer",
-      "getOfferSettings", "saveOfferSettings", "saveSnowZone", "deleteSnowZone", "saveSnowZones", "getSnowBoard", "saveSnowPerson", "assignSnow", "newSnowfall", "getUeOverview", "saveUeCompany", "deleteUeCompany", "setUeAgreement", "sendUeMaps", "setUeFskatt", "lookupOrgNr",
+      "getOfferSettings", "saveOfferSettings", "saveSnowZone", "deleteSnowZone", "saveSnowZones", "getSnowBoard", "saveSnowPerson", "assignSnow", "newSnowfall", "endSnowfall", "saveSnowPrices", "getUeOverview", "saveUeCompany", "deleteUeCompany", "setUeAgreement", "sendUeMaps", "setUeFskatt", "lookupOrgNr",
       "getFleet", "saveTractor", "deleteTractor", "generateTractorAvatar",
       "getProperties", "saveProperty", "deleteProperty", "addPropertyPhoto", "removePropertyPhoto", "addPropertyMap", "savePropertyMapPlace", "clearPropertyMapPlace", "analyzePropertyMap", "suggestMapPoints", "setPropertyZoneStatus", "claimProperty", "setPlowThreshold", "sendSms", "importProperties",
       "blacksta_savePlan", "addStaff", "hubspotSyncPending", "hubspotImport", "getCustomers", "importCustomers", "saveCustomer", "setPropertyCustomer", "linkPropertyCustomers",
@@ -252,7 +252,7 @@ function doPost(e) {
     if (["getStalls", "setRobotRow"].indexOf(action) !== -1 && auth.company !== "LPV") {
       return createJsonResponse({ status: "error", message: "Åtkomst nekad: stalltvätten hör till LPV." });
     }
-    const economyOnly = ["getInvoiceBasis", "markInvoiced", "invoicePdf"];
+    const economyOnly = ["getInvoiceBasis", "markInvoiced", "invoicePdf", "voidInvoice", "getSnowPrices"];
     if (economyOnly.indexOf(action) !== -1 && !auth.isAdmin && !auth.isEconomist) {
       return createJsonResponse({ status: "error", message: "Åtkomst nekad: Kräver ekonom eller administratör." });
     }
@@ -354,6 +354,7 @@ function doPost(e) {
     if (action === "saveSnowPerson") return handleSaveSnowPerson(data, auth);
     if (action === "assignSnow") return handleAssignSnow(data);
     if (action === "newSnowfall") return handleNewSnowfall(auth);
+    if (action === "endSnowfall") return handleEndSnowfall(auth);
     if (action === "getUeOverview") return handleGetUeOverview(auth);
     if (action === "saveUeCompany") return handleSaveUeCompany(data, auth);
     if (action === "deleteUeCompany") return handleDeleteUeCompany(data);
@@ -427,7 +428,10 @@ function doPost(e) {
     if (action === "deleteReport") return handleDeleteReport(data, auth.user, auth);
     if (action === "getMyReports") return handleGetMyReports(auth);
     if (action === "signReports") return handleSignReports(data, auth);
-    if (action === "invoicePdf") return handleInvoicePdf(data.draft, auth, !!data.preview);
+    if (action === "invoicePdf") return handleInvoicePdf(data.draft, auth, !!data.preview, data.restore);
+    if (action === "voidInvoice") return handleVoidInvoice(data, auth);
+    if (action === "getSnowPrices") return createJsonResponse({ status: "success", prices: readSnowPrices(), types: SNOW_PRICE_TYPES });
+    if (action === "saveSnowPrices") return handleSaveSnowPrices(data, auth);
     if (action === "sendSms") return handleSendSms(data, auth.user);
     if (action === "addStaff") {
       // Admin på Klaryta kan lägga till förare/UE i Klaryta – admin- och ekonombehörighet delas bara ut av admin på LPV
@@ -1786,9 +1790,35 @@ function handleAssignSnow(data) {
 
 function handleNewSnowfall(auth) {
   const tz = Session.getScriptTimeZone() || "Europe/Stockholm";
-  const sf = { id: "S-" + Utilities.formatDate(new Date(), tz, "yyMMdd-HHmm"), start: nowStamp(), by: auth.user };
+  const sf = { id: "S-" + Utilities.formatDate(new Date(), tz, "yyMMdd-HHmmss"), start: nowStamp(), by: auth.user };
   PropertiesService.getScriptProperties().setProperty("SNOFALL", JSON.stringify(sf));
   return createJsonResponse({ status: "success", snowfall: sf });
+}
+
+// ⏹ Avsluta snöfall (kärnflödet 2026-11-19): admin trycker, eller det sker av sig självt när allt är ✅.
+// Snöfallet ligger kvar (end satt) – sena ✅ från telefonens kö loggas fortfarande på det. Bara ett nytt snöfall ersätter det.
+function saveSnowfall(sf) { PropertiesService.getScriptProperties().setProperty("SNOFALL", JSON.stringify(sf)); }
+function handleEndSnowfall(auth) {
+  const sf = currentSnowfall();
+  if (!sf) return createJsonResponse({ status: "error", message: "Inget snöfall är startat." });
+  if (sf.end) return createJsonResponse({ status: "success", snowfall: sf });
+  sf.end = nowStamp(); sf.endBy = auth.user; sf.auto = false;
+  saveSnowfall(sf);
+  return createJsonResponse({ status: "success", snowfall: sf });
+}
+// Är allt klart? Varje kula på varje fastighet ska ha ✅ – utom grå kulor (UE utan avtal), som aldrig bockar.
+function snowfallAllDone(sf) {
+  const fleet = readFleetMap(), people = readSnowPeople(), companies = readUeCompanies(), done = readSnowDone(sf.id);
+  let total = 0;
+  for (const p of applySnowMoves(allSnowProperties())) {
+    const parts = propTractors(p).filter(id => fleet[id] && ueAgreementOk(fleet[id].owner, companies)).map(id => ({ part: "traktor", unit: id }))
+      .concat(p.shovelers.filter(n => ueAgreementOk(snowPerson(people, n).owner, companies)).map(n => ({ part: "hand", unit: n })));
+    for (const x of parts) {
+      total++;
+      if (!done.some(d => d.propertyId === p.id && d.part === x.part && d.unit === x.unit)) return false;
+    }
+  }
+  return total > 0;
 }
 
 // ✅ Klar (eller ångra) för en del av en fastighet: part "traktor" (unit = traktor-ID) eller "hand" (unit = namn).
@@ -1815,6 +1845,9 @@ function handleMarkSnowDone(data, auth) {
     const owner = part === "traktor" ? (fleet[unit] ? fleet[unit].owner : "") : snowPerson(people, unit).owner;
     sheet.appendRow([sf.id, Utilities.formatDate(when, Session.getScriptTimeZone() || "Europe/Stockholm", "yyyy-MM-dd HH:mm"), p.id, p.address, part, unit, owner, auth.user]);
   }
+  // Sista ✅ avslutar snöfallet av sig självt; ångras en ✅ efter det öppnas det igen (bara om det var automatiskt)
+  if (data.undo && sf.end && sf.auto) { delete sf.end; delete sf.endBy; delete sf.auto; saveSnowfall(sf); }
+  else if (!data.undo && !sf.end && snowfallAllDone(sf)) { sf.end = nowStamp(); sf.endBy = "auto"; sf.auto = true; saveSnowfall(sf); }
   return createJsonResponse({ status: "success", snowfall: sf, done: readSnowDone(sf.id).filter(d => d.propertyId === p.id) });
 }
 
@@ -2167,12 +2200,12 @@ function driftstoppKoll() {
 }
 
 // ❄️ Snöläget på startsidan (admin, docs/startsidan.md): kompakt status per fastighet och kommundel i snöfallet.
-// Pågår = snöfallet startade för mindre än 24 timmar sedan (snöfall avslutas inte – nästa ersätter).
+// Pågår = snöfallet startade för mindre än 24 timmar sedan och är inte ⏹ avslutat.
 function handleGetSnowStatus(auth) {
   const sf = currentSnowfall(), st = driftstopp(), fleet = readFleetMap(), people = readSnowPeople();
   const done = sf ? readSnowDone(sf.id) : [];
   const props = applySnowMoves(allSnowProperties(), st);
-  const pagar = !!sf && Date.now() - stampMs(sf.start) < 24 * 3600000;
+  const pagar = !!sf && !sf.end && Date.now() - stampMs(sf.start) < 24 * 3600000;
   const kds = {};
   const out = props.map(p => {
     const parts = propTractors(p).map(id => ({ part: "traktor", unit: id })).concat(p.shovelers.map(n => ({ part: "hand", unit: n })));
@@ -6052,7 +6085,7 @@ function handleGetInvoiceBasis(auth) {
       phone: String(k[7] || ""), address: String(k[8] || ""), type: String(k[9] || "company"), rotRut: String(k[10] || "none") });
   }
 
-  return createJsonResponse({ status: "success", reports: reports, offers: offers, customers: customers, settings: settings });
+  return createJsonResponse({ status: "success", reports: reports, offers: offers, customers: customers, settings: settings, docs: readInvoiceDocs(auth) });
 }
 
 // Markerar pass och offerter som fakturerade. Passen identifieras med rad + tidsstämpel,
@@ -6265,7 +6298,7 @@ function buildInvoiceHtml(d, settings, t, number, today, due, logoHtml) {
 }
 
 // preview: samma underlag som HTML – inget sparas i Drive och inget FU-nummer (Daniel 2026-11-19)
-function handleInvoicePdf(input, auth, preview) {
+function handleInvoicePdf(input, auth, preview, restore) {
   const d = cleanInvoiceDraft(input);
   if (!d.customer.name) return createJsonResponse({ status: "error", message: "Välj vilken kund underlaget gäller." });
   if (!d.rows.length) return createJsonResponse({ status: "error", message: "Underlaget har inga rader." });
@@ -6286,7 +6319,139 @@ function handleInvoicePdf(input, auth, preview) {
   const existing = root.getFoldersByName("Fakturaunderlag");
   const folder = existing.hasNext() ? existing.next() : root.createFolder("Fakturaunderlag");
   const file = folder.createFile(pdf);
+  logInvoiceDoc(number, auth, company, d, t, file, restore);
   return createJsonResponse({ status: "success", number: number, url: file.getUrl(), totals: t });
+}
+
+// ==========================================
+// 5b1. SNÖPRISER – pris in (vi betalar UE) och pris ut (kunden betalar). Projekt/Avräkning UE (Daniel 2026-11-19)
+// Standardpris per område × typ på ett ställe. Kundkortet kan få eget ut-pris, UE-kortet eget in-pris + jour (klumpsumma).
+// Allt i kr/h båda hållen – tiden per fastighet = tid mellan ✅ (Daniel 19/11). Jour: bara in, kr (klumpsumma).
+// ==========================================
+const SNOW_PRICE_HEADERS = ["Nivå", "Gäller", "Typ", "In", "Ut", "Uppdaterad", "Av"];
+const SNOW_PRICE_TYPES = [
+  { id: "liten", name: "🔵 Liten maskin", inUnit: "kr/h", outUnit: "kr/h" },
+  { id: "stor", name: "🟠 Stor maskin", inUnit: "kr/h", outUnit: "kr/h" },
+  { id: "hand", name: "🧹 Handskottning", inUnit: "kr/h", outUnit: "kr/h" },
+  { id: "jour", name: "📟 Jour (klumpsumma)", inUnit: "kr", outUnit: "", only: "ue" }
+];
+// Förifyllt ur Dannes Excel 13 nov (Flen) och sms 8 nov (Nyköping) – ändras i 💰 Ekonomi
+const SNOW_PRICE_SEED = [["standard", "Flen", "liten", 1000, 1250], ["standard", "Flen", "stor", 1000, 895], ["standard", "Flen", "hand", 595, 695],
+  ["standard", "Nyköping", "liten", 1250, ""], ["standard", "Nyköping", "stor", 1250, ""], ["standard", "Nyköping", "hand", "", ""]];
+
+function getSnowPriceSheet() {
+  const ss = getSS(), had = !!ss.getSheetByName("Snöpriser");
+  const sh = getSheetOrCreate(ss, "Snöpriser", SNOW_PRICE_HEADERS);
+  if (!had && sh.getLastRow() < 2) SNOW_PRICE_SEED.forEach(r => sh.appendRow(r.concat([nowStamp(), "förifyllt"])));
+  return sh;
+}
+const priceNum = v => v === "" || v === null || v === undefined || !isFinite(Number(v)) ? "" : Math.round(Number(v) * 100) / 100;
+
+// { standard: { Flen: { liten: { in, ut } } }, kund: { K-1: { liten: { ut } } }, ue: { "Snöab": { jour: { in } } } }
+function readSnowPrices() {
+  const out = { standard: {}, kund: {}, ue: {} };
+  getSnowPriceSheet().getDataRange().getValues().slice(1).forEach(r => {
+    const lvl = String(r[0]), ref = String(r[1]).trim(), typ = String(r[2]);
+    if (!out[lvl] || !ref || !SNOW_PRICE_TYPES.some(t => t.id === typ)) return;
+    ((out[lvl][ref] = out[lvl][ref] || {}))[typ] = { in: priceNum(r[3]), ut: priceNum(r[4]) };
+  });
+  return out;
+}
+
+// Sparar alla typer för en nivå + gäller på en gång. Tom in och ut = raden tas bort (standardpriset gäller igen).
+function handleSaveSnowPrices(data, auth) {
+  const lvl = ["standard", "kund", "ue"].indexOf(data.level) !== -1 ? data.level : "";
+  const ref = sanitize(data.ref).slice(0, 80);
+  if (!lvl || !ref) return createJsonResponse({ status: "error", message: "Okänt kort." });
+  const sheet = getSnowPriceSheet(), rows = sheet.getDataRange().getValues();
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    for (let i = rows.length - 1; i >= 1; i--) if (String(rows[i][0]) === lvl && String(rows[i][1]).trim() === ref) sheet.deleteRow(i + 1);
+    const prices = data.prices || {};
+    SNOW_PRICE_TYPES.forEach(t => {
+      if (t.only && t.only !== lvl) return;
+      const p = prices[t.id] || {};
+      const pin = lvl === "kund" ? "" : priceNum(p.in), put = lvl === "ue" || t.id === "jour" ? "" : priceNum(p.ut);
+      if (pin === "" && put === "") return;
+      sheet.appendRow([lvl, ref, t.id, pin, put, nowStamp(), auth.user]);
+    });
+  } finally { lock.releaseLock(); }
+  return createJsonResponse({ status: "success", prices: readSnowPrices() });
+}
+
+// ==========================================
+// 5b2. SKAPADE UNDERLAG + ⛔ MAKULERA (Daniel 2026-11-19)
+// Varje skapat underlag loggas (fliken Fakturaunderlag-logg) med raderna, så att det kan stämplas MAKULERAD
+// med samma FU-nummer. Båda filerna flyttas till undermappen Makulerade. Inget raderas.
+// restore = hur kortet i Ekonomi såg ut (priser, egna rader, avdrag, kund) → 🔁 Makulera och gör nytt.
+// ==========================================
+const INVOICE_LOG_HEADERS = ["Nummer", "Skapad", "Av", "Bolag", "Kund", "Plats", "Att betala", "Fil-ID", "Status", "Makulerad", "Makulerad av", "Underlag", "Makulerad fil-ID"];
+function getInvoiceLogSheet() { return getSheetOrCreate(getSS(), "Fakturaunderlag-logg", INVOICE_LOG_HEADERS); }
+
+function cleanRestore(r) {
+  if (!r || typeof r !== "object") return null;
+  if (r.kind === "offer") return { kind: "offer", id: sanitize(r.id).slice(0, 40) };
+  if (r.kind !== "group") return null;
+  const prices = {};
+  Object.keys(r.prices || {}).slice(0, 40).forEach(k => { const v = Number(r.prices[k]); if (isFinite(v)) prices[sanitize(k).slice(0, 120)] = v; });
+  return { kind: "group", key: sanitize(r.key).slice(0, 240), customerId: sanitize(r.customerId).slice(0, 40), deduction: ["rot", "rut"].indexOf(r.deduction) !== -1 ? r.deduction : "inget",
+    prices: prices, extra: (Array.isArray(r.extra) ? r.extra : []).slice(0, 30).map(x => ({ text: sanitize(x.text).slice(0, 120), qty: sanitize(String(x.qty == null ? "" : x.qty)).slice(0, 12), unit: "st", price: sanitize(String(x.price == null ? "" : x.price)).slice(0, 12) })),
+    excluded: (Array.isArray(r.excluded) ? r.excluded : []).slice(0, 300).map(Number).filter(isFinite) };
+}
+
+function logInvoiceDoc(number, auth, company, d, t, file, restore) {
+  let body = JSON.stringify({ d: d, restore: cleanRestore(restore) });
+  if (body.length > 45000) body = JSON.stringify({ d: Object.assign({}, d, { spec: [] }), restore: cleanRestore(restore), specCut: true });
+  getInvoiceLogSheet().appendRow([number, nowStamp(), auth.user, company, d.customer.name, d.site, Math.round(t.toPay), file.getId(), "skapad", "", "", body, ""]);
+}
+
+function readInvoiceDocs(auth) {
+  const rows = getInvoiceLogSheet().getDataRange().getValues().slice(1).filter(r => r[0] && inEconomyScope(auth, r[3]));
+  return rows.slice(-40).reverse().map(r => {
+    let restore = null; try { restore = JSON.parse(String(r[11] || "{}")).restore || null; } catch (e) { restore = null; }
+    const fileId = String(r[12] || r[7] || "");
+    return { number: String(r[0]), created: String(r[1] instanceof Date ? Utilities.formatDate(r[1], Session.getScriptTimeZone() || "Europe/Stockholm", "yyyy-MM-dd HH:mm") : r[1]),
+      by: String(r[2] || ""), company: String(r[3] || ""), customer: String(r[4] || ""), site: String(r[5] || ""), toPay: Number(r[6]) || 0,
+      url: fileId ? "https://drive.google.com/file/d/" + fileId + "/view" : "", status: String(r[8] || "skapad"), voidedAt: String(r[9] || ""), voidedBy: String(r[10] || ""), restore: restore };
+  });
+}
+
+// Ren funktion: lägger stämpeln MAKULERAD i underlagets HTML (banderoll överst + sned text över sidan)
+function stampVoidHtml(html, when, by) {
+  const stamp = '<div style="border:3px solid #dc2626;color:#dc2626;padding:8px 12px;margin-bottom:14px;font-weight:bold;font-size:13pt;">⛔ MAKULERAD ' +
+    escapeHtml(when) + ' av ' + escapeHtml(by) + ' – underlaget gäller inte.</div>' +
+    '<div style="position:absolute;top:320px;left:40px;font-size:90pt;font-weight:bold;color:#dc2626;opacity:.3;transform:rotate(-30deg);-webkit-transform:rotate(-30deg);">MAKULERAD</div>';
+  const i = html.indexOf("<body>");
+  return i === -1 ? stamp + html : html.slice(0, i + 6) + stamp + html.slice(i + 6);
+}
+
+function handleVoidInvoice(data, auth) {
+  const sheet = getInvoiceLogSheet(), rows = sheet.getDataRange().getValues();
+  const number = sanitize(data.number);
+  let i = rows.findIndex((r, k) => k > 0 && String(r[0]) === number);
+  if (i < 1) return createJsonResponse({ status: "error", message: "Underlaget hittades inte." });
+  const r = rows[i];
+  if (!inEconomyScope(auth, r[3])) return createJsonResponse({ status: "error", message: "Åtkomst nekad: underlaget hör till ett annat bolag." });
+  if (String(r[8]) === "makulerad") return createJsonResponse({ status: "error", message: number + " är redan makulerat." });
+  let body; try { body = JSON.parse(String(r[11] || "")); } catch (e) { body = null; }
+  if (!body || !body.d) return createJsonResponse({ status: "error", message: "Underlaget saknar rader och kan inte stämplas." });
+  const d = body.d, company = companyOf(r[3]), brand = company === "Klaryta" ? "klaryta" : "lpv", settings = settingsForBrand(brand);
+  const t = computeOfferTotals({ rows: d.rows, customerType: d.customerType, deduction: d.deduction, deductionPersons: d.deductionPersons }, settings);
+  const tz = Session.getScriptTimeZone() || "Europe/Stockholm";
+  const created = String(r[1] instanceof Date ? Utilities.formatDate(r[1], tz, "yyyy-MM-dd") : r[1]).slice(0, 10);
+  const dueDate = new Date(created + "T12:00:00"); dueDate.setDate(dueDate.getDate() + (settings.invoiceDueDays || 30));
+  const when = nowStamp();
+  const html = stampVoidHtml(buildInvoiceHtml(d, settings, t, number, created, Utilities.formatDate(dueDate, tz, "yyyy-MM-dd"), brandLogoHtml(brand, 60)), when, auth.user);
+  const name = "MAKULERAD " + number + " " + String(d.customer.name || "").replace(/[\\/:*?"<>|]/g, "") + ".pdf";
+  const pdf = Utilities.newBlob(html, "text/html", number + ".html").getAs("application/pdf").setName(name);
+  const root = DriveApp.getFolderById(CONFIG.FOLDER_ID_ROOT_IMAGES);
+  const fu = root.getFoldersByName("Fakturaunderlag"), fuFolder = fu.hasNext() ? fu.next() : root.createFolder("Fakturaunderlag");
+  const mk = fuFolder.getFoldersByName("Makulerade"), mkFolder = mk.hasNext() ? mk.next() : fuFolder.createFolder("Makulerade");
+  const stamped = mkFolder.createFile(pdf);
+  try { const orig = DriveApp.getFileById(String(r[7])); orig.moveTo(mkFolder); orig.setName("ORIGINAL " + orig.getName()); } catch (e) { /* originalet borta – stämpeln räcker */ }
+  sheet.getRange(i + 1, 9, 1, 3).setValues([["makulerad", when, auth.user]]);
+  sheet.getRange(i + 1, 13).setValue(stamped.getId());
+  return createJsonResponse({ status: "success", number: number, url: stamped.getUrl(), restore: body.restore || null });
 }
 
 // ==========================================

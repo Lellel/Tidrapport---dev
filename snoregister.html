@@ -706,7 +706,7 @@
       return `
         <select onchange="setKommundel(this.value)">${kommundelar().map(k => `<option ${k === kd ? 'selected' : ''} value="${snoEscape(k)}">${snoEscape(k)} (${kdProps(k).length})</option>`).join('')}</select>
         <div class="muted" style="text-align:center;"><b style="color:${withT === list.length ? 'var(--ok)' : 'var(--text)'}">${withT} av ${list.length}</b> fastigheter har traktor${picked ? ' · <b style="color:var(--accent)">Tryck på ett hål för kulan</b>' : ''}</div>
-        <div class="sf"><span>❄️ ${snowfall ? `Snöfall sedan <b>${snoEscape(snowfall.start.slice(5))}</b> · <b>${doneN} av ${assigned.length}</b> klara` : 'Inget snöfall startat'}</span>
+        <div class="sf"><span>❄️ ${snowfall ? `Snöfall sedan <b>${snoEscape(snowfall.start.slice(5))}</b>${snowfall.end ? ' · ⏹ avslutat' : ''} · <b>${doneN} av ${assigned.length}</b> klara` : 'Inget snöfall startat'}</span>
           <button class="lpv-btn" onclick="newSnowfall()">❄️ Nytt snöfall</button></div>
         <div class="msg" id="msg">${message}</div>
         ${renderBag(kd, center)}

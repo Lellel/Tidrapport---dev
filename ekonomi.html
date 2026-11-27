@@ -69,6 +69,7 @@
   <script src="inloggning.js"></script>
   <script src="sasong.js"></script>
 <script src="sno.js"></script>
+<script src="snopriser.js"></script>
 <script>
   let data = null;         // svaret från getInvoiceBasis
   let groups = [];         // löpande räkning: ett kort per plats
@@ -182,7 +183,61 @@
       ${offers.length ? data.offers.map((o, i) => showCo(offerCompany(o)) ? offerCard(o, i) : '').join('') : '<div class="empty">Inga godkända offerter väntar på fakturering.</div>'}
 
       <h2>Löpande räkning – tidrapporter</h2>
-      ${shownGroups || '<div class="empty">Alla pass är fakturerade. 🎉</div>'}`;
+      ${shownGroups || '<div class="empty">Alla pass är fakturerade. 🎉</div>'}
+      ${docsHtml()}
+      <details ${priceOpen ? 'open' : ''} ontoggle="priceOpen=this.open" style="margin-top:18px;"><summary><b>❄️ Snöpriser</b> – pris in och pris ut</summary>
+        <div class="meta">Standardpriset per område. Eget pris för en kund sätts på kundkortet (💼 Kunder), för ett UE på UE-kortet.</div>
+        ${lpvSnoPris.standardHtml()}</details>`;
+  }
+  let priceOpen = false;
+  lpvSnoPris.onChange = () => { priceOpen = true; render(); };
+
+  // ================= 📄 SKAPADE UNDERLAG + ⛔ MAKULERA (2026-11-19) =================
+  let docsOpen = false;
+  function docsHtml() {
+    const docs = (data.docs || []).filter(d => coFilter === 'Alla' || d.company === coFilter);
+    if (!docs.length) return '';
+    return `<details ${docsOpen ? 'open' : ''} ontoggle="docsOpen=this.open" style="margin-top:18px;"><summary><b>📄 Skapade underlag</b> (${docs.length})</summary>
+      ${docs.map(d => `<div class="card">
+        <div class="card-head"><div><div class="card-title">${esc(d.number)}${d.status === 'makulerad' ? '<span class="badge ata">⛔ MAKULERAD</span>' : ''}</div>
+          <div class="meta">${esc(d.customer)} · ${esc(d.site)} · ${esc(d.created)} av ${esc(d.by)}</div>
+          ${d.status === 'makulerad' ? `<div class="meta">Makulerad ${esc(d.voidedAt)} av ${esc(d.voidedBy)}</div>` : ''}</div>
+          <div class="amount">${kr(d.toPay)}</div></div>
+        <div class="row" style="margin-top:8px;">
+          ${d.url ? `<a class="lpv-btn" href="${esc(d.url)}" target="_blank" rel="noopener">Öppna</a>` : ''}
+          ${d.status === 'makulerad' ? '' : `<button class="lpv-btn danger" onclick="voidDoc('${esc(d.number)}', false, this)">⛔ Makulera</button>
+          <button class="lpv-btn" onclick="voidDoc('${esc(d.number)}', true, this)">🔁 Makulera och gör nytt</button>`}
+        </div></div>`).join('')}
+    </details>`;
+  }
+  async function voidDoc(number, redo, btn) {
+    if (!confirm(`⛔ Makulera ${number}?\n\nPDF:en stämplas MAKULERAD (samma nummer) och flyttas till mappen Makulerade. Inget raderas.` + (redo ? '\n\nSedan läggs samma rader tillbaka i kortet så att du kan rätta och skapa ett nytt.' : ''))) return;
+    btn.disabled = true;
+    try {
+      const res = await snoApi({ action: 'voidInvoice', number });
+      if (res.status !== 'success') throw new Error(res.message || 'Okänt fel');
+      const r = res.restore;
+      await load();
+      let msg = `⛔ ${esc(number)} makulerat – <a href="${esc(res.url)}" target="_blank" rel="noopener">öppna den stämplade</a>.`;
+      if (redo) msg += ' ' + restoreCard(r);
+      setMsg(msg);
+    } catch (err) { setMsg('❌ ' + esc(err.message || 'Ingen kontakt.')); btn.disabled = false; }
+  }
+  // 🔁 Lägg tillbaka priser, egna rader, avdrag och kund i kortet som underlaget gjordes från
+  function restoreCard(r) {
+    if (r && r.kind === 'offer') return data.offers.some(o => o.id === r.id) ? 'Offerten ligger kvar under <b>Godkända offerter</b> – tryck 📄 igen.' : '⚠️ Offerten är redan markerad fakturerad.';
+    const gi = r && r.kind === 'group' ? groups.findIndex(g => g.key === r.key) : -1;
+    if (gi === -1) return '⚠️ Hittade inte kortet – passen kan redan vara markerade fakturerade.';
+    const g = groups[gi];
+    if (r.customerId && data.customers.some(c => c.id === r.customerId)) { g.customerId = r.customerId; applyCustomerDefaults(g); }
+    if (g.private) g.deduction = r.deduction || g.deduction;
+    g.prices = Object.assign({}, r.prices || {});
+    g.extra = (r.extra || []).map(x => Object.assign({}, x));
+    (r.excluded || []).forEach(row => { if (row in g.included) g.included[row] = false; });
+    g.open = true;
+    render();
+    setTimeout(() => { const el = document.getElementById('grp-' + gi); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+    return `Raderna ligger tillbaka i <b>${esc(g.place)}</b> – rätta och tryck 📄 igen.`;
   }
 
   function offerCard(o, i) {
@@ -209,7 +264,7 @@
     const rows = invoiceRows(g);
     const t = totals(rows, g.private, g.deduction);
     const ataCount = g.reports.filter(r => /^\[/.test(r.activity)).length;
-    return `<div class="card">
+    return `<div class="card" id="grp-${gi}">
       <div class="card-head">
         <div><div class="card-title">${esc(g.place)}<span class="badge">${esc(g.company)}</span>${ataCount ? `<span class="badge ata">${ataCount} ÄTA</span>` : ''}</div>
           <div class="meta">${g.reports.length} pass · ${h(g.reports.reduce((s, r) => s + r.hours, 0))} · ${esc(period(g.reports))}</div>
@@ -249,7 +304,7 @@
         </table>
       </details>
       <div class="row" style="margin-top:10px;">
-        <button class="lpv-btn" onclick="previewDraft(groupDraft(${gi}), this)" ${inc.length ? '' : 'disabled'}>👁 Förhandsgranska</button>
+        <button class="lpv-btn" onclick="previewDraft(groupDraft(${gi}, true), this)" ${inc.length ? '' : 'disabled'}>👁 Förhandsgranska</button>
         <button class="lpv-btn primary" onclick="groupPdf(${gi}, this)" ${inc.length ? '' : 'disabled'}>📄 Fakturaunderlag (PDF)</button>
         <button class="lpv-btn primary" onclick="markGroup(${gi}, this)" ${inc.length ? '' : 'disabled'}>✅ Markera ${inc.length} pass fakturerade</button>
       </div>
@@ -318,13 +373,17 @@
   function setMsg(html) { message = html; const el = document.getElementById('msg'); if (el) el.innerHTML = html; }
 
   // ================= PDF =================
-  async function makePdf(draft, btn) {
+  async function makePdf(draft, btn, restore) {
     btn.disabled = true; const label = btn.textContent; btn.textContent = 'Skapar PDF… ⏳';
     try {
-      const res = await snoApi({ action: 'invoicePdf', draft });
+      const res = await snoApi({ action: 'invoicePdf', draft, restore });
       if (res.status !== 'success') throw new Error(res.message || 'Okänt fel');
       setMsg(`✅ ${esc(res.number)} sparat i Drive-mappen Fakturaunderlag – <a href="${esc(res.url)}" target="_blank" rel="noopener">öppna PDF:en</a>`);
       window.open(res.url, '_blank');
+      // Syns direkt i 📄 Skapade underlag (utan att ladda om)
+      data.docs = [{ number: res.number, created: new Date().toLocaleString('sv-SE').slice(0, 16), by: snoCurrentUser(), company: draft.company, customer: draft.customer.name,
+        site: draft.site, toPay: res.totals ? res.totals.toPay : 0, url: res.url, status: 'skapad' }].concat(data.docs || []);
+      render();
     } catch (err) {
       setMsg('❌ ' + esc(err.message || 'Ingen kontakt.'));
     }
@@ -345,9 +404,11 @@
     btn.disabled = false; btn.textContent = label;
   }
 
-  function groupDraft(gi) {
-    const g = groups[gi], c = customerOf(g);
-    if (!c) { setMsg('⚠️ Välj kund först.'); return null; }
+  function groupDraft(gi, preview) {
+    const g = groups[gi];
+    // Förhandsgranskningen fungerar utan kund (Daniel 19/11) – PDF:en kräver kund
+    const c = customerOf(g) || (preview ? { name: '(Ingen kund vald)', address: '', idNr: '', email: '' } : null);
+    if (!c) { setMsg('⚠️ Välj kund först.'); alert('⚠️ Välj kund först (rutan Kund på kortet).'); return null; }
     const inc = g.reports.filter(r => g.included[r.row]);
     return {
       customer: { name: c.name, address: c.address, idNr: c.idNr, email: c.email },
@@ -360,7 +421,9 @@
     const draft = groupDraft(gi); if (!draft) return;
     const inc = groups[gi].reports.filter(r => groups[gi].included[r.row]);
     if (unsignedOf(inc).length && !confirm(`⚠️ ${unsignedOf(inc).length} av passen är inte underskrivna av föraren. Skapa underlaget ändå?`)) return;
-    makePdf(draft, btn);
+    const g = groups[gi];
+    makePdf(draft, btn, { kind: 'group', key: g.key, customerId: g.customerId, deduction: g.deduction, prices: g.prices, extra: g.extra,
+      excluded: g.reports.filter(r => !g.included[r.row]).map(r => r.row) });
   }
 
   function offerDraft(i) {
@@ -373,7 +436,7 @@
       rows: o.rows, deduction: o.deduction, deductionPersons: o.deductionPersons, spec: []
     };
   }
-  function offerPdf(i, btn) { makePdf(offerDraft(i), btn); }
+  function offerPdf(i, btn) { makePdf(offerDraft(i), btn, { kind: 'offer', id: data.offers[i].id }); }
 
   // ================= MARKERA FAKTURERAT =================
   const unsignedOf = list => list.filter(r => !r.signed);
@@ -426,6 +489,7 @@
       data = res;
       buildGroups();
       render();
+      lpvSnoPris.load().then(render).catch(() => {});
     } catch (err) {
       document.getElementById('app').innerHTML = '<div class="empty">❌ Ingen kontakt med servern.</div>';
     }

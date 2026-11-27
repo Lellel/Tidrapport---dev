@@ -164,8 +164,9 @@
     async function checkSnowfall() {
       const sf = jour && jour.snowfall;
       const age = sf ? Date.now() - new Date(String(sf.start).replace(' ', 'T')).getTime() : Infinity;
-      if (age < 18 * 3600 * 1000) return;
-      const when = sf ? `Senaste snöfallet startade ${String(sf.start).slice(5)}.` : 'Inget snöfall är startat.';
+      // ⏹ Avslutat snöfall: fråga alltid (kärnflödet 19/11)
+      if (age < 18 * 3600 * 1000 && !(sf && sf.end)) return;
+      const when = !sf ? 'Inget snöfall är startat.' : sf.end ? `Senaste snöfallet är avslutat (${String(sf.end).slice(5)}).` : `Senaste snöfallet startade ${String(sf.start).slice(5)}.`;
       if (!jour.isAdmin) { alert(`❄️ Säg till admin att starta snöfallet\n\n${when} Ditt pass startar ändå.`); return; }
       if (!confirm(`❄️ Är det ett nytt snöfall?\n\n${when}\n\nOK = starta ett nytt snöfall (alla fastigheter blir ogjorda, kulorna ligger kvar).\nAvbryt = fortsätt på samma snöfall.`)) return;
       try {
@@ -173,6 +174,16 @@
         if (res.status === 'success') await loadJour();
         else alert('❌ ' + (res.message || 'Kunde inte starta snöfallet.'));
       } catch (e) { alert('❌ Ingen kontakt – starta snöfallet i Snöplaneringen när du har täckning.'); }
+    }
+
+    // ⏹ Avsluta snöfall (admin). Sker också av sig självt när allt är ✅.
+    async function endSnowfall() {
+      if (!confirm('⏹ Avsluta snöfallet?\n\nFörarna ser att det är avslutat. Kulorna ligger kvar. Nästa snöfall startas som vanligt.')) return;
+      try {
+        const res = await snoApi({ action: 'endSnowfall' });
+        if (res.status === 'success') await loadJour();
+        else alert('❌ ' + (res.message || 'Kunde inte avsluta snöfallet.'));
+      } catch (e) { alert('❌ Ingen kontakt – försök igen när du har täckning.'); }
     }
 
     async function startPass() {
@@ -278,8 +289,9 @@
       const list = jour ? jour.properties.filter(p => !who || p.parts.some(x => x.driver === who)) : [];
       const done = list.filter(finishedForMe).length;
       const sf = jour && jour.snowfall;
-      document.getElementById('progress-box').innerHTML = list.length ? `<div class="progress"><span><b>${done} av ${list.length}</b> klara</span><span>❄️ ${sf ? 'Snöfall sedan ' + snoEscape(sf.start.slice(5)) : 'Inget snöfall startat'}</span></div>
-        <div class="bar"><div style="width:${Math.round(done / list.length * 100)}%"></div></div>` : '';
+      document.getElementById('progress-box').innerHTML = list.length ? `<div class="progress"><span><b>${done} av ${list.length}</b> klara</span><span>❄️ ${!sf ? 'Inget snöfall startat' : sf.end ? '⏹ Snöfallet avslutat ' + snoEscape(String(sf.end).slice(5)) : 'Snöfall sedan ' + snoEscape(sf.start.slice(5))}</span></div>
+        <div class="bar"><div style="width:${Math.round(done / list.length * 100)}%"></div></div>
+        ${jour.isAdmin && sf && !sf.end ? '<div style="margin-top:8px;"><button class="lpv-btn small block" onclick="endSnowfall()">⏹ Avsluta snöfall</button></div>' : ''}` : '';
       // UE-ansvarig/admin: en rad per förare/handskottare
       const box = document.getElementById('who-box');
       if (!isLead() || !jour.properties.length) { box.innerHTML = ''; return; }

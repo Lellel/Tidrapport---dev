@@ -80,6 +80,7 @@
 <script src="inloggning.js"></script>
 <script src="sasong.js"></script>
 <script src="sno.js"></script>
+  <script src="snopriser.js"></script>
 <script src="ue-uppslag.js"></script>
 <script>
   const esc = snoEscape;
@@ -127,7 +128,10 @@
   function openCompany(name) { cur = name; open = ''; renderSheet(); $('sheetBg').classList.add('open'); history.replaceState(null, '', 'ue.html?f=' + encodeURIComponent(name)); }
   function newCompany() { cur = ''; open = 'info'; renderSheet(); $('sheetBg').classList.add('open'); }
   function closeSheet() { $('sheetBg').classList.remove('open'); cur = null; open = ''; history.replaceState(null, '', 'ue.html'); }
-  function toggle(key) { open = open === key ? '' : key; renderSheet(); }
+  function toggle(key) {
+    open = open === key ? '' : key; renderSheet();
+    if (open === 'pris') lpvSnoPris.load().then(() => { if (open === 'pris') renderSheet(); }).catch(e => say('❌ ' + esc(e.message)));
+  }
   function say(text) { const m = $('msg'); if (m) m.innerHTML = text; }
 
   // ---------- KORTET FÖR ETT FÖRETAG ----------
@@ -154,6 +158,9 @@
       c.note ? '📝 ' + esc(c.note) : ''].filter(Boolean).join('<br>') || 'Inga uppgifter ifyllda än.'}</div></div></div>`;
     if (isNew) { $('sheet').innerHTML = h; return; }
 
+    // 💰 Pris in (Avräkning UE 19/11)
+    h += `<h3>💰 Pris in <button class="lpv-btn small" onclick="toggle('pris')">${open === 'pris' ? 'Stäng' : '✏️ Ändra'}</button></h3>`;
+    if (open === 'pris') h += lpvSnoPris.cardHtml('ue', c.name);
     // Personer
     h += `<h3>👷 Personer (${c.people.length}) <button class="lpv-btn small" onclick="toggle('p:+')">＋ Ny person</button></h3>`;
     if (open === 'p:+') h += personForm(c, null);
