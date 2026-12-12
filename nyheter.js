@@ -2,6 +2,9 @@
 // Lägg NYASTE först. roller: forare, handskottare, ue, ekonom, admin.
 // Regel (CLAUDE.md): ändras något som påverkar hur användaren gör → uppdatera guide.html och lägg en rad här.
 window.LPV_NYHETER = [
+  { id: '2026-12-12-stall-utan-tackning', datum: '2026-12-12', roller: ['forare', 'admin'],
+    titel: '🤖 Stalltvätt: fungerar utan täckning',
+    text: 'Kvittera larm, starta roboten eller flytta den till en annan box även när det saknas täckning i stallet. Det du trycker syns direkt och sparas med rätt klockslag så fort telefonen får kontakt igen. Var 5:e box har också fått en siffra, så att det är lättare att hitta rätt i långa rader.' },
   { id: '2026-12-12-stall-halvminuter', datum: '2026-12-12', roller: ['admin'],
     titel: '🤖 Stalltvätt: halva minuter per box',
     text: 'I ✏️ Redigera stallet går Min per box nu att skriva med halva minuter, t.ex. 3,5 för tillväxtstallen. Boxarna i översikten är också tunnare, så att 52 boxar per rad får plats utan lång scrollning.' },

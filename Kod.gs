@@ -3456,10 +3456,16 @@ function handleSetRobotRow(data, user) {
   const stall = stallFromRow(hit.row);
   const rowIndex = Math.round(Number(data.row));
   if (!(rowIndex >= 0 && rowIndex < stall.rows)) return createJsonResponse({ status: "error", message: "Raden finns inte." });
-  const now = Date.now();
   const state = stall.robotState && typeof stall.robotState === "object" ? stall.robotState : {};
   const rows = Array.isArray(state.rows) ? state.rows : [];
   const cur = rows[rowIndex] || {};
+  // Tryck utan täckning köas i telefonen och skickas senare med "at" = när man tryckte (2026-12-12).
+  // Godta högst 24 h gammalt, aldrig i framtiden och aldrig före radens senaste händelse.
+  const serverNow = Date.now();
+  const lastA = (Array.isArray(cur.alarms) && cur.alarms[cur.alarms.length - 1]) || {};
+  const floor = Math.max(serverNow - 24 * 3600000, cur.start || 0, cur.paused || 0, lastA.at || 0, lastA.ack || 0, lastA.cleared || 0);
+  const at = Number(data.at);
+  const now = isFinite(at) && at > 0 ? Math.min(serverNow, Math.max(floor, at)) : serverNow;
   const box = Math.min(stall.boxesPerRow, Math.max(0, Math.round(Number(data.box) || 0)));
   // Var roboten står just nu (för larm: vilken box larmet kom på)
   const atBox = cur.start ? Math.min(stall.boxesPerRow - 1, Math.floor((cur.from || 0) + ((cur.paused || now) - cur.start) / (stall.minPerBox * 60000))) : 0;
@@ -3490,7 +3496,7 @@ function handleSetRobotRow(data, user) {
   // Åtgärdat larm = en tidrapport "Robotlarm" från kvitteringen till omstarten (tiden någon faktiskt arbetade med larmet)
   const cleared = data.op === "resume" && cur.alarm ? next.alarms[next.alarms.length - 1] : null;
   if (cleared && cleared.cleared) logRobotAlarmReport(stall, rowIndex, cleared, data.place, user);
-  return createJsonResponse({ status: "success", robotState: state, serverNow: now });
+  return createJsonResponse({ status: "success", robotState: state, serverNow: serverNow });
 }
 
 // ==========================================
