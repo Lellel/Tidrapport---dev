@@ -3394,7 +3394,8 @@ function handleSaveStall(input, user) {
     id = "S" + (max + 1);
   }
   const row = [id, name, sanitize(input.site).slice(0, 40), num(input.rows, 1, 20, 4), num(input.boxesPerRow, 1, 100, 23),
-    num(input.minPerBox, 1, 600, 20), input.robot === false ? "nej" : "ja", JSON.stringify(steps),
+    // Minuter per box får vara halva (3,5 min i tillväxtstallen, 2026-12-12)
+    (() => { const n = Math.round(Number(String(input.minPerBox).replace(",", ".")) * 2) / 2; return isFinite(n) && n >= 0.5 ? Math.min(600, n) : 20; })(), input.robot === false ? "nej" : "ja", JSON.stringify(steps),
     JSON.stringify(old ? old.robotState : {}), nowStamp(), sanitize(user)];
   upsertById(sheet, row);
   return createJsonResponse({ status: "success", stall: stallFromRow(row) });

@@ -2,6 +2,9 @@
 // Lägg NYASTE först. roller: forare, handskottare, ue, ekonom, admin.
 // Regel (CLAUDE.md): ändras något som påverkar hur användaren gör → uppdatera guide.html och lägg en rad här.
 window.LPV_NYHETER = [
+  { id: '2026-12-12-stall-halvminuter', datum: '2026-12-12', roller: ['admin'],
+    titel: '🤖 Stalltvätt: halva minuter per box',
+    text: 'I ✏️ Redigera stallet går Min per box nu att skriva med halva minuter, t.ex. 3,5 för tillväxtstallen. Boxarna i översikten är också tunnare, så att 52 boxar per rad får plats utan lång scrollning.' },
   { id: '2026-11-19-snopriser', datum: '2026-11-19', roller: ['admin', 'ekonom'],
     titel: '❄️ Snöpriser – in och ut',
     text: 'Längst ner i 💰 Ekonomi: standardpriset per område, vad vi betalar UE och vad kunden betalar. UE-kortet har 💰 Pris in (och jouren), kundkortet 💰 Snöpris ut – tomt betyder att standardpriset gäller.' },

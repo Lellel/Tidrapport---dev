@@ -114,7 +114,7 @@
     return `<h2 class="wo-title">📋 ${esc(stall.name)}</h2>
       ${offline ? '<div class="wo-warn">Ingen kontakt – visar senast hämtade. Robotens läge kan vara gammalt.</div>' : ''}
       ${picker}
-      <div class="wo-muted">${stall.rows} rader × ${stall.boxesPerRow} boxar · ${stall.minPerBox} min/box${stall.robot ? ` · ${dur(stall.boxesPerRow * stall.minPerBox)} per rad med roboten` : ''}</div>
+      <div class="wo-muted">${stall.rows} rader × ${stall.boxesPerRow} boxar · ${String(stall.minPerBox).replace(".", ",")} min/box${stall.robot ? ` · ${dur(stall.boxesPerRow * stall.minPerBox)} per rad med roboten` : ''}</div>
       <h3 class="wo-h3">🤖 Tvättroboten</h3><div id="wo-robot">${robotHtml(stall)}</div>
       <h3 class="wo-h3">📝 Arbetsorder</h3>${stepsHtml(stall, draft)}
       ${admin() ? `<div style="display:flex;gap:8px;margin-top:10px"><button class="wo-btn" onclick="woEdit('${esc(stall.id)}')">✏️ Redigera stallet</button><button class="wo-btn" onclick="woEdit(null)">➕ Nytt stall</button></div>` : ''}`;
@@ -125,7 +125,7 @@
     const e = current.edit;
     const f = (key, label, type = 'text') => `<label class="wo-field"><span>${label}</span><input class="wo-input" type="${type}" value="${esc(e[key])}" oninput="woEditField('${key}', this.value)"></label>`;
     return `<h2 class="wo-title">✏️ ${e.id ? esc(e.name) : 'Nytt stall'}</h2>
-      <div class="wo-grid">${f('name', 'Namn')}${f('site', 'Site')}${f('rows', 'Rader', 'number')}${f('boxesPerRow', 'Boxar per rad', 'number')}${f('minPerBox', 'Min per box', 'number')}
+      <div class="wo-grid">${f('name', 'Namn')}${f('site', 'Site')}${f('rows', 'Rader', 'number')}${f('boxesPerRow', 'Boxar per rad', 'number')}<label class="wo-field"><span>Min per box (halva går, t.ex. 3,5)</span><input class="wo-input" type="text" inputmode="decimal" value="${esc(String(e.minPerBox ?? '').replace('.', ','))}" oninput="woEditField('minPerBox', this.value.replace(',', '.'))"></label>
         <label class="wo-field"><span>Tvättrobot</span><select class="wo-input" onchange="woEditField('robot', this.value === 'ja')"><option value="ja" ${e.robot ? 'selected' : ''}>Ja</option><option value="nej" ${e.robot ? '' : 'selected'}>Nej</option></select></label></div>
       <h3 class="wo-h3">Steg i arbetsordern</h3>
       ${e.steps.map((s, i) => `<div class="wo-editstep">
@@ -165,7 +165,7 @@
         /* Stallet ritat uppifrån: en lodrät kolumn per rad, box 1 överst (2026-11-05) */
         .wo-plan{display:flex;gap:18px;justify-content:center;margin:6px 0 10px}.wo-col{flex:1;max-width:110px;display:flex;flex-direction:column}.wo-col.tight{margin-left:-16px}
         .wo-colhead{font-size:12px;font-weight:800;text-align:center;margin-bottom:4px;color:#0f172a}
-        .wo-colboxes{display:flex;flex-direction:column;gap:2px}.wo-box{border:0;padding:0;height:13px;width:100%;border-radius:2px;cursor:pointer;min-width:0}
+        .wo-colboxes{display:flex;flex-direction:column;gap:2px}.wo-box{border:0;padding:0;height:13px;min-height:0;width:100%;border-radius:2px;cursor:pointer;min-width:0}
         .wo-step{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #e2e8f0;font-size:15px;line-height:1.45}
         .wo-step input{width:22px;height:22px;margin-top:2px;flex:0 0 22px}.wo-step img,.wo-editstep img{display:block;width:100%;max-width:420px;border-radius:12px;margin-top:8px}
         .wo-num{flex:0 0 24px;height:24px;border-radius:50%;background:#0284c7;color:#fff;font-weight:800;font-size:13px;display:inline-flex;align-items:center;justify-content:center}
