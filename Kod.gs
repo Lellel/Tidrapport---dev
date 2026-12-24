@@ -316,7 +316,6 @@ function doPost(e) {
     if (action === "saveEk") return handleSaveEk(data.ek, auth.user);
     if (action === "addEkPhoto") return handleAddEkPhoto(data.imageBase64);
     if (action === "signEk") return handleSignEk(data, auth.user);
-    if (action === "sickReport") return handleSickReport(data);
     if (action === "batchReports") return handleBatchReports(data);
     if (action === "getUsers") return handleGetUsers(auth);
     // 📧 Mejla inloggningen (Personal-sidan): bara mejl, inget SMS (2026-11-07). Samma behörighet som välkomstpaketet.
@@ -1444,20 +1443,6 @@ function handleGetRadarData(auth) {
     resources: resources,
     jobs: jobs
   });
-}
-
-function handleSickReport(data) {
-  const ss = getSS();
-  const sheet = ss.getSheetByName(CONFIG.SHEET_STAFF || "Personal");
-  const rows = sheet.getDataRange().getValues();
-
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]) === String(data.personId)) {
-      sheet.getRange(i + 1, 8).setValue(data.isSick ? "Sjuk" : "Aktiv");
-      return createJsonResponse({ status: "success", message: "Sjukanmälan sparad!" });
-    }
-  }
-  return createJsonResponse({ status: "error", message: "Person hittades ej." });
 }
 
 // ==========================================
