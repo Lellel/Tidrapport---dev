@@ -3936,7 +3936,25 @@ function washJobId(ev, tz) {
 }
 function washDefaultPerson() { return suName() || "Daniel"; }
 
+// Speglingen avstängd 2027-01-01 (Daniel): inga kommande Blacksta-tvättar i appen. Kalendern rörs inte, tidigare och
+// påbörjade tvättar ligger kvar som historik. Sätt true för att slå på igen – då hämtas allt ur kalendern på nytt.
+const WASH_MIRROR_ON = false;
+function removeComingWashes(now) {
+  const today = Utilities.formatDate(now || new Date(), Session.getScriptTimeZone() || "Europe/Stockholm", "yyyy-MM-dd");
+  const t = loadGantt();
+  let removed = 0;
+  for (let i = 1; i < t.rows.length; i++) {
+    if (String(t.rows[i][0]).indexOf(WASH_PREFIX) !== 0) continue;
+    if (ganttJobFromRow(t.rows[i], t.col).startDate < today) continue;
+    t.rows[i] = t.blank(); removed++;
+  }
+  if (removed) t.save();
+  PropertiesService.getScriptProperties().setProperty("TVATT_SYNK", String((now || new Date()).getTime()));
+  return { status: "success", created: 0, updated: 0, removed: removed };
+}
+
 function syncWashSchedule(now) {
+  if (!WASH_MIRROR_ON) return removeComingWashes(now);
   if (!CONFIG.CALENDAR_ID) return { status: "error", message: "CALENDAR_ID saknas." };
   const cal = CalendarApp.getCalendarById(CONFIG.CALENDAR_ID);
   if (!cal) return { status: "error", message: "Hittar inte tvättkalendern – är den delad med kontot som kör skriptet?" };

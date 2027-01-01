@@ -1,5 +1,7 @@
 # Tvättschemat → Radarn
 
+> **⏹ Avstängt 2027-01-01 (Daniel: "det ska inte komma fler").** Tvättkalendern speglas inte längre till Radarn. Tidigare tvättar ligger kvar som historik, och arbetsordern Stalltvätt finns kvar. Slå på igen: `WASH_MIRROR_ON = true` i Kod.gs.
+
 *Beslutat med Daniel 2026-11-12. Kort i Pågår: "Tvättjobben i Blacksta: kunna flytta en tvätt till en annan person".*
 
 ## Varför
